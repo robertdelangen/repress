@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "repress"
+dynamic = ["version"]
+description = "Restore vinyl rips (clicks, crackle, surface noise, hum, cut-off highs, loudness) without moving a beat."
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE", "THIRD_PARTY.md"]
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.24",
+  "scipy>=1.10",
+  "torch>=2.1",
+  "grooveclean==1.4.1",
+  "pyloudnorm>=0.1.1",
+  "mutagen>=1.47",
+  "pywebview>=5.3",
+  "send2trash>=1.8",
+]
+
+[project.optional-dependencies]
+build = ["pyinstaller>=6.10", "huggingface_hub>=0.23"]
+test = ["pytest>=8"]
+
+[project.scripts]
+repress = "repress.__main__:main"
+
+[project.gui-scripts]
+repress-gui = "repress.gui.app:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "repress.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["repress*"]
+
+[tool.setuptools.package-data]
+repress = ["gui/web/*.html", "gui/web/*.png", "gui/web/fonts/*", "weights/*.pt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: runs the AI model (needs the Apollo weights and minutes of CPU)"]

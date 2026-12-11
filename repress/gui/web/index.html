@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repress</title>
+<style>
+@font-face { font-family: "Archivo"; src: url("fonts/archivo-latin.woff2") format("woff2");
+  font-weight: 100 900; font-stretch: 62% 125%; font-display: block;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Archivo"; src: url("fonts/archivo-latin-ext.woff2") format("woff2");
+  font-weight: 100 900; font-stretch: 62% 125%; font-display: block;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0; }
+
+:root {
+  --enamel: #D5DCD3;      /* the machine's paint */
+  --enamel-2: #E3E8E0;
+  --enamel-3: #C9D1C7;
+  --panel: #2E3B36;       /* control strip */
+  --panel-2: #3A4A44;
+  --ink: #16201C;
+  --steel: #5F6C66;
+  --rule: #B3BDB5;
+  --lamp: #F2A93B;        /* the one light on the machine */
+  --lamp-ink: #2A1C05;
+  --fault: #A8432F;
+  --on-panel: #E7ECE5;
+  --on-panel-2: #A9B6AF;
+  --r: 3px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: "Archivo", "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.45;
+  color: var(--ink); background: var(--enamel); font-variant-numeric: tabular-nums;
+  display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; user-select: none;
+}
+button, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+
+/* ---------- name plate */
+header {
+  background: var(--panel); color: var(--on-panel); display: flex; align-items: center; gap: 18px;
+  padding: 12px 22px 12px 20px;
+}
+.plate {
+  display: flex; align-items: center; gap: 12px; padding: 4px 14px 5px 12px;
+  border: 1px solid #56685F; border-radius: 2px; background: linear-gradient(#34433D, #2B3833);
+}
+.plate h1 { margin: 0; font-size: 30px; line-height: 1; font-weight: 820; font-stretch: 62%; letter-spacing: .015em; }
+.lamp { width: 11px; height: 11px; border-radius: 50%; background: #4E5B55; box-shadow: inset 0 1px 2px #0006; flex: none; }
+.lamp.on { background: var(--lamp); box-shadow: 0 0 0 3px #F2A93B22, 0 0 14px 2px #F2A93B88; animation: glow 1.6s ease-in-out infinite; }
+.lamp.done { background: #9CC59A; box-shadow: 0 0 10px 1px #9CC59A66; }
+@keyframes glow { 50% { box-shadow: 0 0 0 3px #F2A93B11, 0 0 6px 1px #F2A93B55; } }
+header .tag { color: var(--on-panel-2); font-size: 13.5px; }
+header .spacer { flex: 1; }
+.lang { display: flex; gap: 2px; }
+.lang button { background: none; border: 0; color: var(--on-panel-2); padding: 4px 7px; border-radius: var(--r); font-weight: 600; font-size: 12.5px; }
+.lang button[aria-pressed="true"] { color: var(--on-panel); background: var(--panel-2); }
+
+/* ---------- body */
+main { display: grid; grid-template-columns: 1fr 330px; min-height: 0; }
+.queue { min-height: 0; overflow: auto; padding: 8px 0 24px; position: relative; }
+.queue.drag::after { content: ""; position: absolute; inset: 10px; border: 2px dashed var(--panel); border-radius: 6px; pointer-events: none; }
+
+.empty { height: 100%; display: grid; place-items: center; padding: 30px; }
+.empty .disc {
+  width: min(300px, 46vh); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
+  background:
+    radial-gradient(circle, var(--enamel) 0 16%, transparent 16.5%),
+    radial-gradient(circle, #B6C0B8 0 17.5%, transparent 18%),
+    repeating-radial-gradient(circle, #C3CBC3 0 1px, #CDD5CC 1px 3px);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.empty .words { text-align: center; margin-top: 22px; }
+.empty h2 { margin: 0 0 6px; font-size: 22px; font-weight: 700; font-stretch: 85%; }
+.empty p { margin: 0 auto; color: var(--steel); max-width: 40ch; }
+
+.row { padding: 14px 22px 14px 24px; border-bottom: 1px solid var(--rule); display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; }
+.row .name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; }
+.row .folder { color: var(--steel); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; grid-column: 1; }
+.row .state { grid-row: 1; grid-column: 2; text-align: right; color: var(--steel); font-size: 13px; white-space: nowrap; display: flex; gap: 10px; align-items: center; justify-content: flex-end; }
+.row.working .state { color: var(--ink); font-weight: 600; }
+.row.failed .state, .row .err, .row .sum.err { color: var(--fault); }
+.row .bar { grid-column: 1 / -1; height: 3px; background: var(--enamel-3); border-radius: 2px; margin-top: 9px; overflow: hidden; }
+.row .bar i { display: block; height: 100%; width: 0; background: var(--lamp); transition: width .25s linear; }
+.row .sum { grid-column: 1 / -1; margin-top: 6px; color: var(--ink); font-size: 13px; }
+.row .sum .quiet { color: var(--steel); }
+.row .acts { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
+.x { background: none; border: 0; color: var(--steel); font-size: 18px; line-height: 1; padding: 0 2px; border-radius: var(--r); }
+.x:hover { color: var(--ink); }
+.btn { border: 1px solid var(--rule); background: var(--enamel-2); padding: 5px 11px; border-radius: var(--r); font-size: 13px; font-weight: 560; }
+.btn:hover { border-color: var(--steel); }
+.btn[aria-pressed="true"] { background: var(--panel); color: var(--on-panel); border-color: var(--panel); }
+.row.undone .name { color: var(--steel); text-decoration: line-through; text-decoration-thickness: 1px; }
+
+/* compare player */
+.ab { grid-column: 1 / -1; margin-top: 10px; display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--enamel-2); border: 1px solid var(--rule); border-radius: var(--r); }
+.ab .play { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--panel); color: var(--on-panel); display: grid; place-items: center; flex: none; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: var(--r); overflow: hidden; background: var(--enamel); }
+.seg button { border: 0; background: none; padding: 5px 12px; font-size: 13px; font-weight: 560; color: var(--steel); }
+.seg button + button { border-left: 1px solid var(--rule); }
+.seg button[aria-pressed="true"] { background: var(--panel); color: var(--on-panel); }
+.seg button:disabled { opacity: .45; cursor: default; }
+.ab input[type=range] { flex: 1; accent-color: var(--panel); min-width: 80px; }
+.ab .t { font-size: 12.5px; color: var(--steel); min-width: 84px; text-align: right; }
+.ab .hint { font-size: 12px; color: var(--steel); }
+
+/* ---------- settings */
+aside { background: var(--enamel-2); border-left: 1px solid var(--rule); overflow: auto; padding: 18px 20px 20px; }
+.set { padding: 12px 0 13px; border-bottom: 1px solid var(--rule); }
+.set:first-child { padding-top: 2px; }
+.set > .lbl { display: block; font-weight: 650; margin-bottom: 7px; }
+.set .help { color: var(--steel); font-size: 12.5px; margin-top: 7px; }
+.set.off { opacity: .5; }
+.set > .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 650; }
+.switch input { appearance: none; width: 38px; height: 22px; border-radius: 11px; background: var(--enamel-3); border: 1px solid var(--rule); position: relative; flex: none; cursor: pointer; transition: background .15s; }
+.switch input::after { content: ""; position: absolute; width: 16px; height: 16px; top: 2px; left: 2px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; transition: left .15s; }
+.switch input:checked { background: var(--panel); border-color: var(--panel); }
+.switch input:checked::after { left: 18px; }
+.switch input:disabled { cursor: default; }
+.path { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 12.5px; color: var(--steel); }
+.path span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.note { margin-top: 16px; color: var(--steel); font-size: 12.5px; }
+
+/* ---------- bottom strip */
+footer { background: var(--panel); color: var(--on-panel); display: flex; align-items: center; gap: 10px; padding: 12px 20px; }
+footer .count { flex: 1; color: var(--on-panel-2); font-size: 13.5px; }
+footer .count b { color: var(--on-panel); font-weight: 650; }
+.ghost { background: none; border: 1px solid #5A6D64; color: var(--on-panel); padding: 8px 14px; border-radius: var(--r); font-weight: 560; }
+.ghost:hover { border-color: var(--on-panel-2); }
+.go { background: var(--lamp); color: var(--lamp-ink); border: 0; padding: 9px 20px; border-radius: var(--r); font-weight: 760; font-size: 14.5px; min-width: 170px; }
+.go:hover { filter: brightness(1.05); }
+.go:disabled { background: var(--panel-2); color: var(--on-panel-2); cursor: default; }
+.go.stop { background: var(--on-panel); color: var(--ink); }
+
+@media (max-width: 920px) { main { grid-template-columns: 1fr 290px; } header .tag { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="plate"><span class="lamp" id="lamp" aria-hidden="true"></span><h1 id="appname">Repress</h1></div>
+  <span class="tag" data-t="tagline"></span>
+  <span class="spacer"></span>
+  <div class="lang" role="group" aria-label="Language">
+    <button data-lang="en" aria-pressed="false">EN</button><button data-lang="nl" aria-pressed="false">NL</button>
+  </div>
+</header>
+
+<main>
+  <section class="queue" id="queue" aria-live="polite"></section>
+  <aside id="settings" aria-label="Settings"></aside>
+</main>
+
+<footer>
+  <span class="count" id="count"></span>
+  <button class="ghost" id="addFiles" data-t="addFiles"></button>
+  <button class="ghost" id="clearDone" data-t="clearDone" hidden></button>
+  <button class="go" id="go"></button>
+</footer>
+
+<script>
+const T = {
+  en: {
+    tagline: "Clicks, crackle, hiss and hum out of vinyl rips. The beatgrid stays where it is.",
+    dropTitle: "Drop your vinyl rips here", dropText: "MP3, FLAC, WAV, AIFF, M4A or OGG; whole folders too. Nothing is changed until you press Restore.",
+    addFiles: "Add files", clearDone: "Clear finished",
+    restore: n => n === 1 ? "Restore 1 track" : `Restore ${n} tracks`, nothing: "Restore", stop: "Stop",
+    count: (w, d) => (w ? `<b>${w}</b> waiting` : "Nothing waiting") + (d ? `, ${d} done` : ""),
+    quality: "Quality", fast: "Fast", best: "Best",
+    qualityHelp: { fast: "A few seconds per track.", best: "Adds AI repair of cut-off highs. That part is slow: several minutes per track on most computers, and only for rips that stop short of 20 kHz." },
+    clicks: "Clicks and crackle",
+    noise: "Surface noise", off: "Off", light: "Light", medium: "Medium", strong: "Strong",
+    noiseHelp: "Measured in the lead-in and quiet parts. Light keeps all the air of the record.",
+    hum: "Mains hum", auto: "Auto", humHelp: "Auto only removes hum it can hear in the quiet parts of the rip.",
+    highs: "Restore cut-off highs (AI)", highsHelp: "Needs Best.",
+    master: "Loudness", streaming: "Streaming", club: "Club", masterHelp: "Streaming: −14 LUFS. Club: −9 LUFS. Peaks stay under −1 dB.",
+    output: "Save", copy: "Copy next to it", replace: "Replace original",
+    outputHelp: { copy: "Saved as ‘Name (restored)’ in the same folder.", replace: "Same name, so your DJ software keeps its cues. Originals go to:" },
+    change: "Change",
+    note: "Timing is checked to the sample before anything is saved. If it does not match, the file is left alone.",
+    steps: { read: "Reading", hum: "Hum and rumble", clicks: "Removing clicks", noise: "Reducing noise", highs: "Restoring the highs", master: "Loudness", write: "Saving" },
+    waiting: "Waiting", done: "Done", failed: "Not restored", stopped: "Stopped", undone: "Undone",
+    left: s => s >= 60 ? `${Math.round(s / 60)} min left` : `${s} s left`,
+    clicksFixed: n => n === 1 ? "1 click repaired" : `${n} clicks repaired`, noClicks: "no clicks found",
+    humGone: f => `${f} Hz hum removed`, noHum: "no hum",
+    highsBack: k => `highs restored above ${k} kHz`,
+    lufs: (a, b) => `${a} → ${b} LUFS`,
+    took: s => `in ${fmt(s)}`,
+    savedAs: n => `Saved as ${n}`, replaced: "Original in the backup folder",
+    compare: "Compare", hide: "Close", show: "Show in folder", undo: "Undo", remove: "Remove",
+    before: "Before", after: "After", abHint: "Switch while it plays; the position stays.",
+    undoneCopy: "The restored copy is in the Recycle Bin.", undoneReplace: "The original is back.",
+    errors: { missing: "The file is no longer there.", unsupported: "This kind of file is not supported.", short: "Shorter than a second.",
+      unreadable: "This file could not be read. It may be damaged.", write: "The result could not be saved. Is the disk full?",
+      timing: "The result would not line up with the original to the sample, so nothing was saved. The original is untouched.",
+      backup: "The backup could not be made, so the original was left alone.", tool: "Part of the app is missing (ffmpeg). Reinstall Repress.",
+      disk: "The file could not be saved. It may be open in another program, or the folder is read-only." },
+  },
+  nl: {
+    tagline: "Tikken, kraak, ruis en brom uit vinylrips. Het beatgrid blijft waar het staat.",
+    dropTitle: "Sleep je vinylrips hierheen", dropText: "MP3, FLAC, WAV, AIFF, M4A of OGG; hele mappen kan ook. Er verandert niets tot je op Opknappen drukt.",
+    addFiles: "Bestanden toevoegen", clearDone: "Klaar weghalen",
+    restore: n => n === 1 ? "1 track opknappen" : `${n} tracks opknappen`, nothing: "Opknappen", stop: "Stoppen",
+    count: (w, d) => (w ? `<b>${w}</b> in de wachtrij` : "Niets in de wachtrij") + (d ? `, ${d} klaar` : ""),
+    quality: "Kwaliteit", fast: "Snel", best: "Beste",
+    qualityHelp: { fast: "Een paar seconden per track.", best: "Met AI-herstel van afgekapt hoog. Dat is traag: enkele minuten per track op de meeste computers, en alleen bij rips die onder de 20 kHz ophouden." },
+    clicks: "Tikken en kraak",
+    noise: "Ruis", off: "Uit", light: "Licht", medium: "Middel", strong: "Sterk",
+    noiseHelp: "Gemeten in de aanloopgroef en stille stukken. Licht houdt alle lucht van de plaat.",
+    hum: "Brom", auto: "Auto", humHelp: "Auto haalt alleen brom weg die in de stille stukken te horen is.",
+    highs: "Afgekapt hoog terug (AI)", highsHelp: "Werkt met Beste.",
+    master: "Volume", streaming: "Streaming", club: "Club", masterHelp: "Streaming: −14 LUFS. Club: −9 LUFS. Pieken blijven onder −1 dB.",
+    output: "Opslaan", copy: "Kopie ernaast", replace: "Origineel vervangen",
+    outputHelp: { copy: "Opgeslagen als ‘Naam (restored)’ in dezelfde map.", replace: "Zelfde naam, dus je DJ-software houdt de cues. Originelen gaan naar:" },
+    change: "Wijzigen",
+    note: "De timing wordt tot op de sample gecontroleerd voordat er iets wordt opgeslagen. Klopt die niet, dan blijft het bestand zoals het was.",
+    steps: { read: "Inlezen", hum: "Brom en rommel", clicks: "Tikken weghalen", noise: "Ruis verminderen", highs: "Hoog herstellen", master: "Volume", write: "Opslaan" },
+    waiting: "Wacht", done: "Klaar", failed: "Niet opgeknapt", stopped: "Gestopt", undone: "Teruggedraaid",
+    left: s => s >= 60 ? `nog ${Math.round(s / 60)} min` : `nog ${s} s`,
+    clicksFixed: n => n === 1 ? "1 tik hersteld" : `${n} tikken hersteld`, noClicks: "geen tikken gevonden",
+    humGone: f => `${f} Hz-brom weg`, noHum: "geen brom",
+    highsBack: k => `hoog hersteld boven ${k} kHz`,
+    lufs: (a, b) => `${a} → ${b} LUFS`,
+    took: s => `in ${fmt(s)}`,
+    savedAs: n => `Opgeslagen als ${n}`, replaced: "Origineel in de back-upmap",
+    compare: "Vergelijken", hide: "Sluiten", show: "Toon in map", undo: "Terugdraaien", remove: "Weghalen",
+    before: "Voor", after: "Na", abHint: "Wissel tijdens het afspelen; de positie blijft.",
+    undoneCopy: "De opgeknapte kopie staat in de Prullenbak.", undoneReplace: "Het origineel is terug.",
+    errors: { missing: "Het bestand is er niet meer.", unsupported: "Dit soort bestand wordt niet ondersteund.", short: "Korter dan een seconde.",
+      unreadable: "Dit bestand kon niet gelezen worden. Misschien is het beschadigd.", write: "Het resultaat kon niet worden opgeslagen. Is de schijf vol?",
+      timing: "Het resultaat zou niet tot op de sample gelijk lopen met het origineel, dus er is niets opgeslagen. Het origineel is onaangeroerd.",
+      backup: "De back-up lukte niet, dus het origineel is met rust gelaten.", tool: "Er mist een onderdeel van de app (ffmpeg). Installeer Repress opnieuw.",
+      disk: "Het bestand kon niet worden opgeslagen. Misschien staat het open in een ander programma, of is de map alleen-lezen." },
+  },
+};
+
+const S = { lang: "en", opt: {}, jobs: [], running: false, ai: true, open: null };
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = s => { s = Math.round(s); return s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const t = () => T[S.lang];
+const num = (v, d = 1) => new Intl.NumberFormat(S.lang === "nl" ? "nl-NL" : "en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }).format(v).replace("-", "−");
+let api = null;
+
+/* ---------- settings panel */
+function seg(key, values, labels) {
+  return `<div class="seg" role="group">${values.map((v, i) =>
+    `<button data-k="${key}" data-v="${v}" aria-pressed="${S.opt[key] === v}">${esc(labels[i])}</button>`).join("")}</div>`;
+}
+function renderSettings() {
+  const L = t(), o = S.opt, best = o.quality === "best";
+  $("#settings").innerHTML = `
+    <div class="set"><div class="lbl">${L.quality}</div>${seg("quality", ["fast", "best"], [L.fast, L.best])}
+      <div class="help">${L.qualityHelp[o.quality]}</div></div>
+    <div class="set"><label class="switch">${L.clicks}<input type="checkbox" data-k="clicks" ${o.clicks ? "checked" : ""}></label></div>
+    <div class="set"><div class="lbl">${L.noise}</div>${seg("noise", ["off", "light", "medium", "strong"], [L.off, L.light, L.medium, L.strong])}
+      <div class="help">${L.noiseHelp}</div></div>
+    <div class="set"><div class="lbl">${L.hum}</div>${seg("hum", ["auto", "50", "60", "off"], [L.auto, "50 Hz", "60 Hz", L.off])}
+      <div class="help">${L.humHelp}</div></div>
+    <div class="set ${best && S.ai ? "" : "off"}"><label class="switch">${L.highs}<input type="checkbox" data-k="highs" ${o.highs ? "checked" : ""} ${best && S.ai ? "" : "disabled"}></label>
+      <div class="help">${L.highsHelp}</div></div>
+    <div class="set"><div class="lbl">${L.master}</div>${seg("master", ["off", "streaming", "club"], [L.off, L.streaming, L.club])}
+      <div class="help">${L.masterHelp}</div></div>
+    <div class="set"><div class="lbl">${L.output}</div>${seg("output", ["copy", "replace"], [L.copy, L.replace])}
+      <div class="help">${L.outputHelp[o.output]}</div>
+      ${o.output === "replace" ? `<div class="path"><span title="${esc(o.backup_dir)}">${esc(o.backup_dir)}</span><button class="btn" id="chg">${L.change}</button></div>` : ""}</div>
+    <p class="note">${L.note}</p>`;
+  $("#settings").querySelectorAll(".seg button").forEach(b => b.onclick = () => setOpt(b.dataset.k, b.dataset.v));
+  $("#settings").querySelectorAll("input[type=checkbox]").forEach(c => c.onchange = () => setOpt(c.dataset.k, c.checked));
+  const chg = $("#chg"); if (chg) chg.onclick = async () => { const p = await api.pick_folder(); if (p) setOpt("backup_dir", p); };
+  $("#settings").querySelectorAll("button, input").forEach(el => el.disabled = el.disabled || S.running);
+}
+function setOpt(k, v) { S.opt[k] = v; renderSettings(); save(); }
+function save() { api && api.save_settings(S.opt, S.lang); }
+
+/* ---------- queue */
+function summary(r) {
+  const L = t(), bits = [];
+  bits.push(r.clicks ? L.clicksFixed(r.clicks) : (S.optUsed?.clicks === false ? null : L.noClicks));
+  if (r.hum_hz && r.hum_hz.length) bits.push(L.humGone(Math.round(r.hum_hz[0])));
+  if (r.highs_restored) bits.push(L.highsBack(num(r.top_khz_before)));
+  if (r.lufs_after != null) bits.push(L.lufs(num(r.lufs_before), num(r.lufs_after)));
+  const where = r.backup ? L.replaced : L.savedAs(r.out.split(/[\\/]/).pop());
+  return `${esc(bits.filter(Boolean).join(", "))} <span class="quiet">${esc(L.took(r.seconds))}. ${esc(where)}.</span>`;
+}
+function stateText(j) {
+  const L = t();
+  if (j.status === "working") return L.steps[j.step] + (j.eta != null && j.step === "highs" ? `, ${L.left(j.eta)}` : "");
+  return { waiting: L.waiting, done: L.done, failed: L.failed, stopped: L.stopped, undone: L.undone }[j.status];
+}
+function rowHTML(j) {
+  const L = t(), r = j.result;
+  let html = `<div class="name" title="${esc(j.path)}">${esc(j.name)}</div>
+    <div class="state">${esc(stateText(j))}${j.status === "waiting" && !S.running ? `<button class="x" data-rm="${j.id}" aria-label="${L.remove}" title="${L.remove}">×</button>` : ""}</div>
+    <div class="folder">${esc(j.folder)}</div>`;
+  if (j.status === "working") html += `<div class="bar"><i style="width:${(j.frac * 100).toFixed(1)}%"></i></div>`;
+  if (j.status === "failed" && r) html += `<div class="sum err" title="${esc(r.error || "")}">${esc(L.errors[r.error_code] || r.error)}</div>`;
+  if (j.status === "done") {
+    html += `<div class="sum">${summary(r)}</div>
+      <div class="acts"><button class="btn" data-ab="${j.id}" aria-pressed="${S.open === j.id}">${S.open === j.id ? L.hide : L.compare}</button>
+      <button class="btn" data-show="${j.id}">${L.show}</button><button class="btn" data-undo="${j.id}">${L.undo}</button></div>`;
+    if (S.open === j.id) html += abHTML(j);
+  }
+  if (j.status === "undone") html += `<div class="sum quiet">${r && r.backup ? L.undoneReplace : L.undoneCopy}</div>`;
+  return html;
+}
+function renderQueue() {
+  const q = $("#queue"), L = t();
+  if (!S.jobs.length) {
+    q.innerHTML = `<div class="empty"><div><div class="disc"></div><div class="words"><h2>${L.dropTitle}</h2><p>${L.dropText}</p></div></div></div>`;
+  } else {
+    q.innerHTML = S.jobs.map(j => `<div class="row ${j.status}" id="r-${j.id}">${rowHTML(j)}</div>`).join("");
+  }
+  wireRows(q);
+  renderFooter();
+}
+function renderRow(j) {
+  const el = document.getElementById("r-" + j.id);
+  if (!el) return renderQueue();
+  if (j.status === "working" && el.classList.contains("working") && el.querySelector(".bar")) {
+    el.querySelector(".bar i").style.width = (j.frac * 100).toFixed(1) + "%";
+    el.querySelector(".state").textContent = stateText(j);
+    return;
+  }
+  el.className = "row " + j.status; el.innerHTML = rowHTML(j); wireRows(el); renderFooter();
+}
+function wireRows(root) {
+  root.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { api.remove(b.dataset.rm); S.jobs = S.jobs.filter(j => j.id !== b.dataset.rm); renderQueue(); });
+  root.querySelectorAll("[data-ab]").forEach(b => b.onclick = () => toggleAB(b.dataset.ab));
+  root.querySelectorAll("[data-show]").forEach(b => b.onclick = () => { const j = job(b.dataset.show); api.reveal(j.result.out); });
+  root.querySelectorAll("[data-undo]").forEach(b => b.onclick = async () => {
+    stopAB(); const j = job(b.dataset.undo); if (await api.undo(j.id)) { j.status = "undone"; S.open = null; renderRow(j); }
+  });
+  wireAB(root);
+}
+const job = id => S.jobs.find(j => j.id === id);
+function renderFooter() {
+  const L = t(), w = S.jobs.filter(j => j.status === "waiting").length, d = S.jobs.filter(j => ["done", "failed", "stopped", "undone"].includes(j.status)).length;
+  $("#count").innerHTML = L.count(w, d);
+  const go = $("#go");
+  go.classList.toggle("stop", S.running);
+  go.textContent = S.running ? L.stop : (w ? L.restore(w) : L.nothing);
+  go.disabled = !S.running && !w;
+  $("#addFiles").disabled = false;
+  $("#clearDone").hidden = !d || S.running;
+  const lamp = $("#lamp");
+  lamp.className = "lamp" + (S.running ? " on" : (d && !w ? " done" : ""));
+}
+
+/* ---------- compare player */
+let A = null;
+function abHTML(j) {
+  const L = t();
+  return `<div class="ab" id="ab"><button class="play" id="abPlay" aria-label="Play">${icon(false)}</button>
+    ${`<div class="seg" role="group"><button data-side="before" aria-pressed="${A?.side === "before"}">${L.before}</button><button data-side="after" aria-pressed="${A?.side !== "before"}">${L.after}</button></div>`}
+    <input type="range" id="abPos" min="0" max="1000" value="0" aria-label="Position"><span class="t" id="abT">0:00</span></div>`;
+}
+const icon = playing => playing
+  ? `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1" width="3" height="10" fill="currentColor"/><rect x="7.5" y="1" width="3" height="10" fill="currentColor"/></svg>`
+  : `<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 1 L11 6 L2.5 11 Z" fill="currentColor"/></svg>`;
+async function toggleAB(id) {
+  if (S.open === id) { stopAB(); S.open = null; return renderRow(job(id)); }
+  const prev = S.open; stopAB(); S.open = id;
+  if (prev && job(prev)) renderRow(job(prev));
+  const urls = await api.compare(id);
+  if (!urls || !urls.before) { S.open = null; return; }
+  A = { id, side: "after", before: new Audio(urls.before), after: new Audio(urls.after), raf: 0 };
+  A.before.preload = A.after.preload = "auto"; A.before.muted = true;
+  renderRow(job(id));
+}
+function stopAB() { if (!A) return; A.before.pause(); A.after.pause(); cancelAnimationFrame(A.raf); A = null; }
+function wireAB(root) {
+  const play = root.querySelector("#abPlay"); if (!play || !A) return;
+  const cur = () => A[A.side], other = () => A[A.side === "after" ? "before" : "after"];
+  play.onclick = () => {
+    if (cur().paused) { other().currentTime = cur().currentTime; A.before.play(); A.after.play(); tick(); }
+    else { A.before.pause(); A.after.pause(); }
+    play.innerHTML = icon(!cur().paused);
+  };
+  root.querySelectorAll("[data-side]").forEach(b => b.onclick = () => {
+    A.side = b.dataset.side;
+    other().muted = true; cur().muted = false;
+    if (Math.abs(other().currentTime - cur().currentTime) > 0.04) cur().currentTime = other().currentTime;
+    root.querySelectorAll("[data-side]").forEach(x => x.setAttribute("aria-pressed", x.dataset.side === A.side));
+  });
+  const pos = root.querySelector("#abPos");
+  pos.oninput = () => { const d = cur().duration || 0; A.before.currentTime = A.after.currentTime = d * pos.value / 1000; };
+  function tick() {
+    if (!A) return;
+    const c = cur(), d = c.duration || 0;
+    if (document.activeElement !== pos && d) pos.value = Math.round(c.currentTime / d * 1000);
+    const tt = document.getElementById("abT"); if (tt) tt.textContent = `${fmt(c.currentTime)} / ${fmt(d || 0)}`;
+    if (!c.paused && Math.abs(A.before.currentTime - A.after.currentTime) > 0.05) other().currentTime = c.currentTime;
+    if (c.ended) play.innerHTML = icon(false);
+    A.raf = requestAnimationFrame(tick);
+  }
+}
+
+/* ---------- events from the app */
+window.app = {
+  event(kind, p) {
+    if (kind === "added") { addJobs(p.files); }
+    if (kind === "progress") { const j = job(p.id); if (!j) return; j.status = "working"; j.step = p.step; j.frac = p.frac; j.eta = p.eta; renderRow(j); }
+    if (kind === "finished") { const j = job(p.id); if (!j) return; j.status = p.status; j.result = p.result; renderRow(j); }
+    if (kind === "idle") { S.running = false; renderQueue(); renderSettings(); }
+  },
+};
+function addJobs(files) {
+  for (const f of files) S.jobs.push({ ...f, status: "waiting", step: "read", frac: 0, eta: null, result: null });
+  renderQueue();
+}
+
+/* ---------- wiring */
+function setLang(l) {
+  S.lang = l; document.documentElement.lang = l;
+  document.querySelectorAll("[data-t]").forEach(el => el.textContent = t()[el.dataset.t]);
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === l));
+  renderSettings(); renderQueue();
+}
+async function start(boot) {
+  api = boot.api;
+  const init = await api.init();
+  S.opt = init.options; S.ai = init.ai;
+  $("#appname").textContent = init.name; document.title = init.name;
+  setLang(init.lang);
+  if (init.queued && init.queued.length) addJobs(init.queued);
+  document.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => { setLang(b.dataset.lang); save(); });
+  $("#addFiles").onclick = async () => addJobs(await api.pick_files());
+  $("#clearDone").onclick = () => { stopAB(); S.open = null; S.jobs.filter(j => j.status !== "waiting").forEach(j => api.remove(j.id)); S.jobs = S.jobs.filter(j => j.status === "waiting"); renderQueue(); };
+  $("#go").onclick = async () => {
+    if (S.running) { api.stop(); return; }
+    stopAB(); S.open = null;
+    S.optUsed = { ...S.opt };
+    if (await api.start(S.opt)) { S.running = true; renderQueue(); renderSettings(); }
+  };
+  const q = $("#queue");
+  ["dragenter", "dragover"].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); q.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach(ev => document.addEventListener(ev, e => { if (ev === "drop" || !e.relatedTarget) q.classList.remove("drag"); if (ev === "drop") e.preventDefault(); }));
+  document.addEventListener("keydown", e => { if (e.code === "Space" && A && e.target.tagName !== "INPUT") { e.preventDefault(); $("#abPlay")?.click(); } });
+}
+
+if (window.pywebview && window.pywebview.api) start({ api: window.pywebview.api });
+else window.addEventListener("pywebviewready", () => start({ api: window.pywebview.api }));
+if (location.search.includes("demo")) {                       /* design preview outside the app */
+  const s = document.createElement("script"); s.src = "demo.js"; document.body.appendChild(s);
+}
+</script>
+</body>
+</html>
