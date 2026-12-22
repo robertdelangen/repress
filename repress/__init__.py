@@ -1,2 +1,2 @@
 """Repress: restore vinyl rips - clicks, crackle, noise, hum, lost top end - without moving a beat."""
-__version__ = "0.2.0"
+__version__ = "0.2.1"

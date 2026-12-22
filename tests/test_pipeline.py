@@ -95,7 +95,7 @@ def test_cover_art_and_the_window_data(tmp_path, vinyl):
     f.save()
     waves = []
     for src in (mp3, flac):
-        r = process(src, Options(noise="off"), on_wave=waves.append)
+        r = process(src, Options(noise="off"), on_wave=lambda w, rms: waves.append((w, rms)))
         assert r.ok, r.error
         out = tmp_path / r.out
         if src.suffix == ".mp3":
@@ -104,9 +104,10 @@ def test_cover_art_and_the_window_data(tmp_path, vinyl):
         else:
             assert FLAC(r.out).pictures[0].data == COVER and len(FLAC(r.out).pictures) == 1
         assert len(r.wave) == 600 and max(r.wave) > 0.1
+        assert len(r.wave_rms) == 600 and all(a <= b + 1e-3 for a, b in zip(r.wave_rms, r.wave))
         assert r.clicks_at and all(0 <= c < 1 for c in r.clicks_at) and len(r.clicks_at) == r.clicks
         assert abs(r.duration - 26.0) < 0.1
-    assert len(waves) == 2 and len(waves[0]) == 600
+    assert len(waves) == 2 and len(waves[0][0]) == 600 and len(waves[0][1]) == 600
     assert not list(tmp_path.glob("*.repress-part"))
 
 

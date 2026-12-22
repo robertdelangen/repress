@@ -249,7 +249,7 @@ class Api:
 
             self._push("progress", {"id": jid, "step": "read", "frac": 0.0, "eta": None})
             res = process(job["path"], opt, progress=progress,
-                          on_wave=lambda w, jid=jid: self._push("wave", {"id": jid, "wave": w}))
+                          on_wave=lambda w, r, jid=jid: self._push("wave", {"id": jid, "wave": w, "rms": r}))
             stopped = self._stop.is_set() and not res.ok
             job["status"] = "stopped" if stopped else ("done" if res.ok else "failed")
             job["result"] = res

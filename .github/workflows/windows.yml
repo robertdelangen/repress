@@ -71,11 +71,13 @@ jobs:
           $url = "${{ github.server_url }}/${{ github.repository }}"
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" "/DAppUrl=$url" packaging\installer.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          # the same installer under a fixed name: releases/latest/download/Repress-setup.exe is always the newest
+          Copy-Item "dist/Repress-$v-setup.exe" "dist/Repress-setup.exe"
 
       - uses: actions/upload-artifact@v4
         with:
           name: Repress-setup
-          path: dist/*-setup.exe
+          path: dist/Repress-*-setup.exe
 
       - name: Version
         id: ver
@@ -98,6 +100,8 @@ jobs:
           tag_name: v${{ steps.ver.outputs.v }}
           target_commitish: ${{ github.sha }}
           name: Repress ${{ steps.ver.outputs.v }}
-          files: dist/*-setup.exe
+          files: |
+            dist/Repress-*-setup.exe
+            dist/Repress-setup.exe
           body_path: packaging/release-notes.md
           generate_release_notes: true

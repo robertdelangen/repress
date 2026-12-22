@@ -22,13 +22,13 @@ You can save a copy next to the original (`Name (restored).mp3`) or replace the 
 
 ## Install
 
-Download `Repress-x.y.z-setup.exe` from [Releases](../../releases) and run it. It needs Windows 10 or 11 (64-bit) and no admin rights. Optionally it adds *Restore with Repress* to the right-click menu of audio files.
+Download `Repress-x.y.z-setup.exe` from [Releases](../../releases) and run it. The newest installer is always at [`releases/latest/download/Repress-setup.exe`](../../releases/latest/download/Repress-setup.exe), so a script can fetch it without knowing the version. It needs Windows 10 or 11 (64-bit) and no admin rights. Optionally it adds *Restore with Repress* to the right-click menu of audio files.
 
 The installer is not code-signed, so Windows SmartScreen may say it "protected your PC". Click **More info**, then **Run anyway**.
 
 ## Speed
 
-- **Fast:** a few seconds per track.
+- **Fast:** about a minute per track.
 - **Best:** adds the AI step, which runs on the processor and is slow: several minutes per track on most computers. It only runs on rips that stop short of 20 kHz.
 
 ## Command line

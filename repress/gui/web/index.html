@@ -208,7 +208,7 @@ const T = {
     restore: n => n === 1 ? "Restore 1 track" : `Restore ${n} tracks`, nothing: "Restore", stop: "Stop",
     count: (w, d) => (w ? `<b>${w}</b> waiting` : "Nothing waiting") + (d ? `, ${d} done` : ""),
     quality: "Quality", fast: "Fast", best: "Best",
-    qualityHelp: { fast: "A few seconds per track.", best: "Adds AI repair of cut-off highs. That part is slow: several minutes per track on most computers, and only for rips that stop short of 20 kHz." },
+    qualityHelp: { fast: "About a minute per track.", best: "Adds AI repair of cut-off highs. That part is slow: several minutes per track on most computers, and only for rips that stop short of 20 kHz." },
     clicks: "Clicks and crackle",
     noise: "Surface noise", off: "Off", light: "Light", medium: "Medium", strong: "Strong",
     noiseHelp: "Measured in the lead-in and quiet parts. Light keeps all the air of the record.",
@@ -246,7 +246,7 @@ const T = {
     restore: n => n === 1 ? "1 track opknappen" : `${n} tracks opknappen`, nothing: "Opknappen", stop: "Stoppen",
     count: (w, d) => (w ? `<b>${w}</b> in de wachtrij` : "Niets in de wachtrij") + (d ? `, ${d} klaar` : ""),
     quality: "Kwaliteit", fast: "Snel", best: "Beste",
-    qualityHelp: { fast: "Een paar seconden per track.", best: "Met AI-herstel van afgekapt hoog. Dat is traag: enkele minuten per track op de meeste computers, en alleen bij rips die onder de 20 kHz ophouden." },
+    qualityHelp: { fast: "Ongeveer een minuut per track.", best: "Met AI-herstel van afgekapt hoog. Dat is traag: enkele minuten per track op de meeste computers, en alleen bij rips die onder de 20 kHz ophouden." },
     clicks: "Tikken en kraak",
     noise: "Ruis", off: "Uit", light: "Licht", medium: "Middel", strong: "Sterk",
     noiseHelp: "Gemeten in de aanloopgroef en stille stukken. Licht houdt alle lucht van de plaat.",
@@ -335,22 +335,29 @@ function drawWave(j) {
   const g = cv.getContext("2d");
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
-  const wave = (j.result && j.result.wave && j.result.wave.length) ? j.result.wave : j.wave;
-  if (!wave || !wave.length || h < 20) {                      // nothing known yet: the empty groove
-    g.fillStyle = C.rule; g.fillRect(0, Math.round(h / 2) - 0.5, w, 1);
-    return;
-  }
-  const top = 7, mid = top + (h - top) / 2, amp = (h - top) / 2 - 0.5, n = wave.length;
-  const path = new Path2D();
-  const y = i => Math.max(0.6, Math.pow(Math.min(1, wave[i]), 0.7) * amp);
-  path.moveTo(0, mid);
-  for (let i = 0; i < n; i++) path.lineTo(i / (n - 1) * w, mid - y(i));
-  for (let i = n - 1; i >= 0; i--) path.lineTo(i / (n - 1) * w, mid + y(i));
-  path.closePath();
+  const done = j.result && j.result.wave && j.result.wave.length;
+  const peak = done ? j.result.wave : j.wave, rms = done ? j.result.wave_rms : j.rms;
+  if (!peak || !peak.length) return;
+  const top = 7, mid = top + (h - top) / 2, amp = (h - top) / 2 - 0.5;
+  const shape = vals => {                                     // mirrored outline of one level series
+    const p = new Path2D(), n = vals.length, y = i => Math.max(0.6, Math.pow(Math.min(1, vals[i]), 0.7) * amp);
+    p.moveTo(0, mid);
+    for (let i = 0; i < n; i++) p.lineTo(i / (n - 1) * w, mid - y(i));
+    for (let i = n - 1; i >= 0; i--) p.lineTo(i / (n - 1) * w, mid + y(i));
+    p.closePath();
+    return p;
+  };
+  const outer = shape(peak), body = rms && rms.length ? shape(rms) : null;
   const split = j.status === "working" ? j.frac : (j.status === "done" ? 1 : 0);
   const pressed = j.status === "working" ? C.lamp : C.done;
-  g.save(); g.beginPath(); g.rect(0, 0, w * split, h); g.clip(); g.fillStyle = pressed; g.fill(path); g.restore();
-  g.save(); g.beginPath(); g.rect(w * split, 0, w * (1 - split), h); g.clip(); g.fillStyle = C.wave; g.fill(path); g.restore();
+  const paint = (x0, x1, colour) => {                         // peaks faint, loudness solid
+    g.save(); g.beginPath(); g.rect(x0, 0, x1 - x0, h); g.clip(); g.fillStyle = colour;
+    g.globalAlpha = body ? 0.38 : 1; g.fill(outer);
+    if (body) { g.globalAlpha = 1; g.fill(body); }
+    g.restore();
+  };
+  paint(0, w * split, pressed);
+  paint(w * split, w, C.wave);
   if (j.status === "done" && j.result.clicks_at) {           // every repaired click, like etchings in the run-out
     g.fillStyle = C.lamp;
     for (const c of j.result.clicks_at) g.fillRect(Math.round(c * w), 0, 1.5, 5);
@@ -513,7 +520,7 @@ window.app = {
   event(kind, p) {
     const j = p.id && job(p.id);
     if (kind === "added") addJobs(p.files);
-    if (kind === "wave" && j) { j.wave = p.wave; drawWave(j); }
+    if (kind === "wave" && j) { j.wave = p.wave; j.rms = p.rms; drawWave(j); }
     if (kind === "progress" && j) {
       j.status = "working"; j.step = p.step; j.frac = p.frac; j.eta = p.eta;
       renderRow(j);

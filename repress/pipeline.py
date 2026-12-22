@@ -49,19 +49,24 @@ class Result:
     shift: int = 0
     duration: float = 0              # seconds
     wave: list = field(default_factory=list)       # the restored track's outline, WAVE_POINTS peaks 0..1
+    wave_rms: list = field(default_factory=list)   # ... and its loudness per slice (RMS), the body of the waveform
     clicks_at: list = field(default_factory=list)  # where clicks were repaired, as 0..1 of the length
 
 
 WAVE_POINTS = 600
 
 
-def outline(x: np.ndarray, points: int = WAVE_POINTS) -> list:
-    """Peak level per slice of the track (for the waveform in the window)."""
+def outline(x: np.ndarray, points: int = WAVE_POINTS) -> tuple[list, list]:
+    """Peak and RMS level per slice of the track (for the waveform in the window). A loud master
+    has its peaks at the ceiling everywhere; the RMS still shows the kicks, breaks and fades."""
     mono = np.abs(x).max(axis=1) if x.ndim == 2 else np.abs(x)
     if len(mono) < points:
-        return [round(float(v), 3) for v in mono]
-    edges = np.linspace(0, len(mono), points + 1).astype(int)[:-1]
-    return [round(float(v), 3) for v in np.maximum.reduceat(mono, edges)]
+        v = [round(float(a), 3) for a in mono]
+        return v, v
+    edges = np.linspace(0, len(mono), points + 1).astype(int)
+    peak = np.maximum.reduceat(mono, edges[:-1])
+    sq = np.add.reduceat(mono.astype(np.float64) ** 2, edges[:-1]) / np.maximum(1, np.diff(edges))
+    return [round(float(v), 3) for v in peak], [round(float(v), 3) for v in np.sqrt(sq)]
 
 
 def _place(tmp: Path, dest: Path) -> None:
@@ -122,7 +127,7 @@ class Progress:
 
 
 def process(path: str | Path, opt: Options, progress=None, on_wave=None) -> Result:
-    """progress(step, fraction, eta_seconds); on_wave(outline) right after reading, for the window."""
+    """progress(step, fraction, eta_seconds); on_wave(peaks, rms) right after reading, for the window."""
     src = Path(path)
     t0 = time.time()
     res = Result(ok=False, file=str(src))
@@ -140,7 +145,7 @@ def process(path: str | Path, opt: Options, progress=None, on_wave=None) -> Resu
         x = original
         res.duration = round(len(original) / info.sr, 2)
         if on_wave:
-            on_wave(outline(original))
+            on_wave(*outline(original))
         res.top_khz_before = audio.cutoff_khz(original, info.sr)     # measured on the untouched file
         pr.step("hum")
         from .hum import dehum
@@ -166,7 +171,7 @@ def process(path: str | Path, opt: Options, progress=None, on_wave=None) -> Resu
             if peak > 0.999:                                    # repairs can add a hair of level: never clip
                 x = x * (0.999 / peak)
         pr.step("write")
-        res.wave = outline(x)
+        res.wave, res.wave_rms = outline(x)
         dest = output_path(src, opt)
         with tempfile.TemporaryDirectory(prefix="repress-") as td:
             tmp = Path(td) / ("out" + src.suffix.lower())
