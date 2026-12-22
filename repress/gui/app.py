@@ -223,7 +223,10 @@ class Api:
 
     def _push(self, kind: str, payload: dict) -> None:
         if self._window:
-            self._window.evaluate_js(f"window.app && app.event({json.dumps(kind)}, {json.dumps(payload)})")
+            try:
+                self._window.evaluate_js(f"window.app && app.event({json.dumps(kind)}, {json.dumps(payload)})")
+            except Exception:  # noqa: BLE001  (window closing: the work itself goes on)
+                pass
 
     def _run(self, opt: Options) -> None:
         while not self._stop.is_set():
@@ -236,7 +239,7 @@ class Api:
             last = [0.0]
 
             def progress(step, frac, eta=None, jid=jid):
-                if self._stop.is_set():
+                if self._stop.is_set() and step != "write":       # once saving has begun, finish it
                     raise Stopped()
                 now = time.time()
                 if now - last[0] > 0.15 or frac >= 1.0:
@@ -245,7 +248,8 @@ class Api:
                                             "eta": None if eta is None else round(eta)})
 
             self._push("progress", {"id": jid, "step": "read", "frac": 0.0, "eta": None})
-            res = process(job["path"], opt, progress=progress)
+            res = process(job["path"], opt, progress=progress,
+                          on_wave=lambda w, jid=jid: self._push("wave", {"id": jid, "wave": w}))
             stopped = self._stop.is_set() and not res.ok
             job["status"] = "stopped" if stopped else ("done" if res.ok else "failed")
             job["result"] = res
@@ -264,7 +268,7 @@ class Api:
     def reveal(self, path: str) -> None:
         p = Path(path)
         if sys.platform == "win32":
-            subprocess.Popen(["explorer", "/select,", str(p)])
+            subprocess.Popen(f'explorer /select,"{p}"')
         elif sys.platform == "darwin":
             subprocess.Popen(["open", "-R", str(p)])
         else:
@@ -340,6 +344,19 @@ def retire() -> None:
 
 # ------------------------------------------------------------------ start
 
+def windows_dark() -> bool:
+    """Windows set to dark apps? (The page follows it by itself; this only avoids a white flash.)"""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+            return winreg.QueryValueEx(k, "AppsUseLightTheme")[0] == 0
+    except OSError:
+        return False
+
+
 def main() -> None:
     import webview
     from webview.dom import DOMEventHandler
@@ -349,7 +366,8 @@ def main() -> None:
         return
     api = Api()
     window = webview.create_window(APP_NAME, url=str(WEB / "index.html"), js_api=api,
-                                   width=1080, height=720, min_size=(860, 560), background_color="#D9DED6")
+                                   width=1120, height=760, min_size=(880, 580),
+                                   background_color="#161D1A" if windows_dark() else "#DCE2DA")
     api.attach(window)
 
     def on_drop(e):

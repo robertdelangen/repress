@@ -37,8 +37,10 @@ def _boundary(edge: int, found: list, limit: int, unrepaired: int) -> int:
     return min(edge, limit)
 
 
-def declick(x: np.ndarray, sr: int, sensitivity: float = 0.5, progress=None) -> tuple[np.ndarray, int]:
-    """x: float [frames, ch] in [-1, 1]. Returns (cleaned, number of clicks repaired)."""
+def declick(x: np.ndarray, sr: int, sensitivity: float = 0.5, progress=None,
+            marks: list | None = None) -> tuple[np.ndarray, int]:
+    """x: float [frames, ch] in [-1, 1]. Returns (cleaned, number of clicks repaired).
+    A click in both channels counts once. marks, if given, receives the sample position of each."""
     import torch
     from grooveclean import detect
     from grooveclean.repair import CONTEXT, UNREPAIRED, repair
@@ -73,8 +75,13 @@ def declick(x: np.ndarray, sr: int, sensitivity: float = 0.5, progress=None) -> 
             found.append((starts + pre_start, ends + pre_start, methods))
         stop = _boundary(min(frames, emitted + core), found, min(frames, block_end), UNREPAIRED)
         out[emitted:stop] = y[emitted - pre_start: stop - pre_start]
-        for starts, _ends, methods in found:
-            repaired += int(((methods != UNREPAIRED) & (starts >= emitted) & (starts < stop)).sum())
+        hits = [starts[(methods != UNREPAIRED) & (starts >= emitted) & (starts < stop)] for starts, _e, methods in found]
+        hits = np.sort(np.concatenate(hits)) if hits else np.zeros(0, int)
+        if hits.size:
+            first = hits[np.concatenate([[True], np.diff(hits) > max(1, sr // 1000)])]    # 1 ms apart = one click
+            repaired += int(first.size)
+            if marks is not None:
+                marks.extend(int(v) for v in first)
         emitted = stop
         if progress:
             progress(emitted / frames)

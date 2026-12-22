@@ -74,6 +74,42 @@ def test_replace_keeps_name_and_backs_up(tmp_path, vinyl):
     check_same_timing(b, src)
 
 
+COVER = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                      "1f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082")
+
+
+def test_cover_art_and_the_window_data(tmp_path, vinyl):
+    from mutagen import id3
+    from mutagen.flac import FLAC, Picture
+    mp3, flac = tmp_path / "a.mp3", tmp_path / "b.flac"
+    write(mp3, vinyl[0], ["-c:a", "libmp3lame", "-b:a", "320k"])
+    write(flac, vinyl[0], ["-c:a", "flac"])
+    t = id3.ID3(str(mp3))
+    t.add(id3.APIC(encoding=3, mime="image/png", type=3, desc="cover", data=COVER))
+    t.add(id3.TKEY(encoding=3, text=["8A"]))
+    t.save()
+    f = FLAC(str(flac))
+    pic = Picture()
+    pic.type, pic.mime, pic.data = 3, "image/png", COVER
+    f.add_picture(pic)
+    f.save()
+    waves = []
+    for src in (mp3, flac):
+        r = process(src, Options(noise="off"), on_wave=waves.append)
+        assert r.ok, r.error
+        out = tmp_path / r.out
+        if src.suffix == ".mp3":
+            o = id3.ID3(r.out)
+            assert o.getall("APIC")[0].data == COVER and str(o["TKEY"]) == "8A"
+        else:
+            assert FLAC(r.out).pictures[0].data == COVER and len(FLAC(r.out).pictures) == 1
+        assert len(r.wave) == 600 and max(r.wave) > 0.1
+        assert r.clicks_at and all(0 <= c < 1 for c in r.clicks_at) and len(r.clicks_at) == r.clicks
+        assert abs(r.duration - 26.0) < 0.1
+    assert len(waves) == 2 and len(waves[0]) == 600
+    assert not list(tmp_path.glob("*.repress-part"))
+
+
 def test_hum_found_in_the_lead_in(tmp_path, vinyl):
     src = tmp_path / "hum.flac"
     write(src, vinyl[0], ["-c:a", "flac"])

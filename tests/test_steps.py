@@ -38,6 +38,21 @@ def test_declick_removes_clicks_keeps_the_rest():
     assert n >= len(pos) * 0.7
 
 
+def test_a_click_in_both_channels_counts_once():
+    x = music(10)
+    y = x.copy()
+    spots = [SR * 2, SR * 4 + 123, SR * 7 + 999]
+    for p in spots:                                                  # the same tick in left and right
+        tt = np.arange(12)
+        y[p:p + 12, :] += (0.6 * np.exp(-tt / 3) * np.cos(2 * np.pi * tt / 5))[:, None]
+    marks = []
+    _, n = declick.declick(y, SR, 0.5, marks=marks)
+    assert n == len(marks)
+    for p in spots:
+        assert any(abs(m - p) < SR // 1000 * 3 for m in marks)
+    assert n <= len(spots) + 2
+
+
 def test_hum_and_rumble_only_when_present():
     x = rip(music(30, bpm=123, kick_hz=46))                         # hum is judged in the lead-in and run-out
     y, _ = damage(x, hiss_db=-70, clicks=0)

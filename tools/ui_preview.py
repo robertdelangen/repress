@@ -23,14 +23,22 @@ window.pywebview = { api: {
 }};
 """
 STATES = {
-    "empty": {"lang": "en", "quality": "fast", "output": "copy", "jobs": False},
-    "busy-nl": {"lang": "nl", "quality": "best", "output": "replace", "jobs": True},
+    "empty": {"lang": "en", "quality": "fast", "output": "copy", "jobs": False, "dark": False},
+    "busy-nl": {"lang": "nl", "quality": "best", "output": "replace", "jobs": True, "dark": False},
+    "busy-dark": {"lang": "en", "quality": "best", "output": "copy", "jobs": True, "dark": True},
+    "empty-dark": {"lang": "nl", "quality": "fast", "output": "copy", "jobs": False, "dark": True},
 }
 AFTER = """
+const wave = (seed, n=600) => { let out=[], v=0.3, r=seed; for (let i=0;i<n;i++){ r=(r*9301+49297)%233280; const beat=(i%20<3)?0.9:0.45;
+  const env = i<15||i>585 ? 0.02 : (i>250&&i<300 ? 0.25 : 1); v = env*(beat*(0.75+0.25*(r/233280))); out.push(+v.toFixed(3)); } return out; };
+const clicks = Array.from({length: 214}, (_, i) => ((i*0.6180339887)%1)*0.96+0.02);
+app.event('wave', {id:'a1', wave: wave(7)});
 app.event('progress', {id:'a1', step:'write', frac:1, eta:null});
-app.event('finished', {id:'a1', status:'done', result:{ok:true, file:'D:/Vinyl rips/a.mp3', out:'D:/Vinyl rips/Kerri Chandler - Rain (Original Mix).mp3', backup:'C:/x', error:'', seconds:83, clicks:214, hum_hz:[50,100], top_khz_before:16.4, highs_restored:true, lufs_before:-17.2, lufs_after:-9.0, shift:0}});
+app.event('finished', {id:'a1', status:'done', result:{ok:true, file:'D:/Vinyl rips/a.mp3', out:'D:/Vinyl rips/Kerri Chandler - Rain (Original Mix) (restored).mp3', backup:'', error:'', seconds:83, clicks:214, hum_hz:[50,100], top_khz_before:16.4, highs_restored:true, lufs_before:-17.2, lufs_after:-9.0, shift:0, duration: 371.4, wave: wave(7), clicks_at: clicks}});
 app.event('finished', {id:'a4', status:'failed', result:{ok:false, error_code:'timing', error:'timing could not be matched for certain (37 samples); original left alone'}});
-S.running = true; app.event('progress', {id:'a2', step:'highs', frac:0.62, eta:146});
+S.running = true; S.batch = 1; S.jobs.forEach(j => j.batch = 1);
+app.event('wave', {id:'a2', wave: wave(3)});
+app.event('progress', {id:'a2', step:'highs', frac:0.62, eta:146});
 renderSettings();
 """
 out = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
@@ -38,7 +46,7 @@ out.mkdir(parents=True, exist_ok=True)
 with sync_playwright() as p:
     b = p.chromium.launch()
     for name, st in STATES.items():
-        pg = b.new_page(viewport={"width": 1080, "height": 720})
+        pg = b.new_page(viewport={"width": 1120, "height": 760}, color_scheme="dark" if st["dark"] else "light")
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
         import json
@@ -48,9 +56,7 @@ with sync_playwright() as p:
         if st["jobs"]:
             pg.evaluate(AFTER)
             pg.wait_for_timeout(300)
-            pg.click("[data-ab=a1]")
-            pg.wait_for_timeout(400)
-            pg.click("[data-side=before]")
+            pg.click("#r-a1 [data-side=before]")
         pg.screenshot(path=str(out / f"{name}.png"))
         print(name, "errors:", errs)
     b.close()

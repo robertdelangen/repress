@@ -47,6 +47,33 @@ class Result:
     lufs_before: float | None = None
     lufs_after: float | None = None
     shift: int = 0
+    duration: float = 0              # seconds
+    wave: list = field(default_factory=list)       # the restored track's outline, WAVE_POINTS peaks 0..1
+    clicks_at: list = field(default_factory=list)  # where clicks were repaired, as 0..1 of the length
+
+
+WAVE_POINTS = 600
+
+
+def outline(x: np.ndarray, points: int = WAVE_POINTS) -> list:
+    """Peak level per slice of the track (for the waveform in the window)."""
+    mono = np.abs(x).max(axis=1) if x.ndim == 2 else np.abs(x)
+    if len(mono) < points:
+        return [round(float(v), 3) for v in mono]
+    edges = np.linspace(0, len(mono), points + 1).astype(int)[:-1]
+    return [round(float(v), 3) for v in np.maximum.reduceat(mono, edges)]
+
+
+def _place(tmp: Path, dest: Path) -> None:
+    """Copy next to the destination first, then swap it in: a crash or a full disk halfway never
+    leaves a half-written track behind."""
+    part = dest.with_name(dest.name + ".repress-part")
+    try:
+        shutil.copyfile(tmp, part)
+        os.replace(part, dest)
+    finally:
+        if part.exists():
+            part.unlink()
 
 
 def default_backup_dir() -> Path:
@@ -94,7 +121,8 @@ class Progress:
         self.cb(name, min(1.0, (before + self.weights.get(name, 0) * frac) / self.total), eta)
 
 
-def process(path: str | Path, opt: Options, progress=None) -> Result:
+def process(path: str | Path, opt: Options, progress=None, on_wave=None) -> Result:
+    """progress(step, fraction, eta_seconds); on_wave(outline) right after reading, for the window."""
     src = Path(path)
     t0 = time.time()
     res = Result(ok=False, file=str(src))
@@ -110,13 +138,18 @@ def process(path: str | Path, opt: Options, progress=None) -> Result:
         if len(original) < info.sr:
             raise audio.AudioError("this file is shorter than a second", "short")
         x = original
+        res.duration = round(len(original) / info.sr, 2)
+        if on_wave:
+            on_wave(outline(original))
         res.top_khz_before = audio.cutoff_khz(original, info.sr)     # measured on the untouched file
         pr.step("hum")
         from .hum import dehum
         x, res.hum_hz = dehum(x, info.sr, rumble=True, mode=opt.hum)
         if opt.clicks:
             from .declick import declick
-            x, res.clicks = declick(x, info.sr, opt.sensitivity, progress=lambda f: pr.step("clicks", f))
+            marks: list = []
+            x, res.clicks = declick(x, info.sr, opt.sensitivity, progress=lambda f: pr.step("clicks", f), marks=marks)
+            res.clicks_at = [round(m / len(x), 4) for m in marks[:5000]]
         if opt.noise != "off":
             from .denoise import denoise
             x = denoise(x, info.sr, opt.noise, progress=lambda f: pr.step("noise", f))
@@ -133,6 +166,7 @@ def process(path: str | Path, opt: Options, progress=None) -> Result:
             if peak > 0.999:                                    # repairs can add a hair of level: never clip
                 x = x * (0.999 / peak)
         pr.step("write")
+        res.wave = outline(x)
         dest = output_path(src, opt)
         with tempfile.TemporaryDirectory(prefix="repress-") as td:
             tmp = Path(td) / ("out" + src.suffix.lower())
@@ -148,10 +182,10 @@ def process(path: str | Path, opt: Options, progress=None) -> Result:
                 shutil.copy2(src, b)
                 if b.stat().st_size != src.stat().st_size:
                     raise audio.AudioError("backup failed; original left alone", "backup")
-                shutil.copyfile(tmp, src)                       # same name: DJ software keeps the track
+                _place(tmp, src)                                # same name: DJ software keeps the track
                 res.backup = str(b)
             else:
-                shutil.copyfile(tmp, dest)
+                _place(tmp, dest)
             res.out = str(dest)
         pr.step("write", 1.0)
         res.ok = True
