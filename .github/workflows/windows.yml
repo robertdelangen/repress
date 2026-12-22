@@ -77,9 +77,27 @@ jobs:
           name: Repress-setup
           path: dist/*-setup.exe
 
+      - name: Version
+        id: ver
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = python -c "import repress; print(repress.__version__)"
+          "v=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          gh release view "v$v" -R "${{ github.repository }}" *> $null
+          $exists = if ($LASTEXITCODE -eq 0) { "1" } else { "0" }
+          "exists=$exists" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          $global:LASTEXITCODE = 0
+
+      # A new version number on main (or a v* tag) publishes a release with the installer.
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.ver.outputs.exists == '0')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
+          name: Repress ${{ steps.ver.outputs.v }}
           files: dist/*-setup.exe
+          body_path: packaging/release-notes.md
           generate_release_notes: true

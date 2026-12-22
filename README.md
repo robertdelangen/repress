@@ -24,6 +24,8 @@ You can save a copy next to the original (`Name (restored).mp3`) or replace the 
 
 Download `Repress-x.y.z-setup.exe` from [Releases](../../releases) and run it. It needs Windows 10 or 11 (64-bit) and no admin rights. Optionally it adds *Restore with Repress* to the right-click menu of audio files.
 
+The installer is not code-signed, so Windows SmartScreen may say it "protected your PC". Click **More info**, then **Run anyway**.
+
 ## Speed
 
 - **Fast:** a few seconds per track.
@@ -52,7 +54,7 @@ pyinstaller --noconfirm packaging/repress.spec
 ISCC.exe /DAppVersion=0.1.0 packaging\installer.iss
 ```
 
-Pushing a tag such as `v0.1.0` attaches the installer to a GitHub release.
+A push to `main` with a new version number in `repress/__init__.py` (or a `v*` tag) publishes a GitHub release with the installer.
 
 ## Licence
 
