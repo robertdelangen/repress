@@ -57,8 +57,10 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force smoke | Out-Null
-          & packaging/ffmpeg/ffmpeg.exe -v error -f lavfi -i "sine=frequency=440:duration=6" -ac 2 smoke/tone.flac
-          $p = Start-Process dist/Repress/Repress.exe -ArgumentList "--cli", "smoke/tone.flac" -Wait -PassThru
+          # music-like (not a pure tone: a perfectly periodic signal cannot be timing-checked, so the app refuses it)
+          & packaging/ffmpeg/ffmpeg.exe -v error -f lavfi -i "sine=frequency=110:duration=8" -f lavfi -i "anoisesrc=duration=8:color=pink:amplitude=0.2:seed=7" -filter_complex "amix=inputs=2,pan=stereo|c0=c0|c1=c0" -ar 44100 smoke/tone.flac
+          $p = Start-Process dist/Repress/Repress.exe -ArgumentList "--cli", "--log", "smoke/log.txt", "smoke/tone.flac" -Wait -PassThru
+          Get-Content smoke/log.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "frozen app failed ($($p.ExitCode))" }
           if (-not (Test-Path "smoke/tone (restored).flac")) { throw "no output written" }
 
